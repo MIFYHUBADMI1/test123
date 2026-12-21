@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
-import { getSettings, listUserWaitlists, recentSignups, referralStats } from '@/lib/repo';
+import { getSettings, listUserWaitlists, listSignupsForWaitlists, referralStats } from '@/lib/repo';
 import { planById } from '@/lib/plans';
 import { formatNumber, timeAgo } from '@/lib/format';
 import { waitlistUrl } from '@/lib/links';
 import { Alert, Badge, Card, EmptyState, SectionHeading, Stat } from '@/components/ui';
+import CountUp from '@/components/count-up';
+import MiniChart from '@/components/mini-chart';
+import Reveal from '@/components/reveal';
+import { Chart, LinkIcon, Users, Bolt } from '@/components/icons';
 
 export const metadata: Metadata = {
   title: 'Dashboard',
@@ -20,17 +24,32 @@ export default async function DashboardPage({
 }) {
   const params = await searchParams;
   const user = await requireUser('/dashboard');
-  const [settings, waitlists, signups] = await Promise.all([
-    getSettings(),
-    listUserWaitlists(user.id),
-    recentSignups(6),
-  ]);
+  const [settings, waitlists] = await Promise.all([getSettings(), listUserWaitlists(user.id)]);
+  const allSignups = await listSignupsForWaitlists(waitlists.map((item) => item.id)).catch(() => []);
+  const signups = allSignups
+    .slice()
+    .sort((a, b) => new Date(b.signedUpAt).getTime() - new Date(a.signedUpAt).getTime())
+    .slice(0, 6);
   const plan = planById(settings.plans, user.plan);
   const stats = await Promise.all(
     waitlists.map(async (waitlist) => ({ waitlist, referrals: await referralStats(waitlist.id) })),
   );
   const totalSignups = waitlists.reduce((sum, item) => sum + item.signupCount, 0);
   const totalReferrals = waitlists.reduce((sum, item) => sum + item.referralCount, 0);
+  const owned = new Set(waitlists.map((item) => item.id));
+  const days = Array.from({ length: 7 }).map((_, index) => {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - (6 - index));
+    const next = new Date(day);
+    next.setDate(next.getDate() + 1);
+    const count = allSignups.filter((row) => {
+      if (!owned.has(String(row.waitlistId ?? ''))) return false;
+      const at = new Date(String(row.signedUpAt ?? 0)).getTime();
+      return at >= day.getTime() && at < next.getTime();
+    }).length;
+    return { label: day.toLocaleDateString('en-US', { weekday: 'narrow' }), count };
+  });
 
   return (
     <div className="shell py-12">
@@ -66,10 +85,27 @@ export default async function DashboardPage({
       ) : null}
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Plan" value={plan.name} hint={`${plan.maxWaitlists} waitlists included`} />
-        <Stat label="Waitlists" value={`${waitlists.length}/${plan.maxWaitlists}`} />
-        <Stat label="Total signups" value={formatNumber(totalSignups)} tone="accent" />
-        <Stat label="Referrals" value={formatNumber(totalReferrals)} />
+        <Reveal>
+          <Stat label="Plan" value={plan.name} hint={`${plan.maxWaitlists} waitlists included`} icon={<Bolt className="h-4 w-4" />} />
+        </Reveal>
+        <Reveal delay={60}>
+          <Stat label="Waitlists" value={`${waitlists.length}/${plan.maxWaitlists}`} icon={<Chart className="h-4 w-4" />} />
+        </Reveal>
+        <Reveal delay={120}>
+          <Stat
+            label="Total signups"
+            value={<CountUp value={totalSignups} />}
+            tone="accent"
+            icon={<Users className="h-4 w-4" />}
+          />
+        </Reveal>
+        <Reveal delay={180}>
+          <Stat
+            label="Referrals"
+            value={<CountUp value={totalReferrals} />}
+            icon={<LinkIcon className="h-4 w-4" />}
+          />
+        </Reveal>
       </div>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[1.6fr_1fr]">
@@ -130,6 +166,10 @@ export default async function DashboardPage({
         </section>
 
         <aside className="space-y-6">
+          <Card className="p-5">
+            <MiniChart days={days} />
+          </Card>
+
           <Card className="p-5">
             <p className="eyebrow">Plan usage</p>
             <h2 className="mt-1 text-lg font-semibold text-ink">{plan.name}</h2>

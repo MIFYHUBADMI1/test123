@@ -6,6 +6,8 @@ import { cleanEmail, cleanName, optionalText, ValidationError } from '@/lib/vali
 import { rateLimit } from '@/lib/rate-limit';
 import { referralUrl } from '@/lib/links';
 import { ensureVisitorId } from '@/lib/visitor';
+import { getStore } from '@/lib/store';
+import { TABLES } from '@/lib/tables';
 
 export async function POST(request: Request) {
   try {
@@ -21,10 +23,16 @@ export async function POST(request: Request) {
     if (!waitlist.isActive) return json({ error: 'This waitlist is closed to new signups.' }, 409);
 
     const settings = await getSettings();
-    const ownerRows = await currentUser();
-    const plan = planById(settings.plans, 'free');
-    if (waitlist.signupCount >= plan.maxSignups * 100) {
-      return json({ error: 'This waitlist has reached its signup limit.' }, 409);
+    const viewer = await currentUser();
+    const owner = await getStore().get(TABLES.user, waitlist.ownerId);
+    const plan = planById(settings.plans, String(owner?.plan ?? 'free'));
+    if (waitlist.signupCount >= plan.maxSignups) {
+      return json(
+        {
+          error: `This waitlist has reached the ${plan.name} plan limit of ${plan.maxSignups.toLocaleString('en-US')} signups.`,
+        },
+        409,
+      );
     }
 
     const email = cleanEmail(body.email);
@@ -38,7 +46,7 @@ export async function POST(request: Request) {
       email,
       name,
       referredByCode,
-      userId: ownerRows?.id ?? null,
+      userId: viewer?.id ?? null,
       visitorId,
     });
 
@@ -52,6 +60,11 @@ export async function POST(request: Request) {
       alreadySignedUp: result.alreadySignedUp,
       emailSent: result.emailSent,
       emailError: result.emailError,
+      emailSkipped: result.emailSkipped,
+      emailNote: result.emailNote,
+      referralCount: result.referralCount,
+      milestone: result.milestone,
+      accessGranted: result.accessGranted,
       shareUrl,
     });
   } catch (error) {

@@ -1,9 +1,12 @@
 import { BRAND, siteUrl } from './config';
+import { cache } from 'react';
 import { getStore, Row } from './store';
 import { TABLES } from './tables';
 import { DEFAULT_PLANS, Plan } from './plans';
 import type { ContactMessageRow, ReferralRow, SignupRow, UserRow, WaitlistRow } from './types';
 import { sendEmail, track } from './atai';
+import { isDeliverableEmail } from './validation';
+import { verificationToken } from './verify';
 
 export interface SiteSettings {
   siteName: string;
@@ -13,6 +16,7 @@ export interface SiteSettings {
   notifyOnSignup: boolean;
   notifyOnLaunch: boolean;
   referralRewardText: string;
+  referralMilestone: number;
   featureFlags: { aiCopy: boolean; referrals: boolean; publicDirectory: boolean };
   legal: { terms: string; privacy: string; updatedAt: string };
 }
@@ -77,13 +81,14 @@ export const defaultSettings = (): SiteSettings => ({
   notifyOnLaunch: true,
   referralRewardText:
     'Move up the list by sharing your link — every friend who joins pushes you one place higher.',
+  referralMilestone: 3,
   featureFlags: { aiCopy: true, referrals: true, publicDirectory: true },
   legal: { terms: DEFAULT_TERMS, privacy: DEFAULT_PRIVACY, updatedAt: new Date().toISOString() },
 });
 
 const SETTINGS_KEY = 'site';
 
-export async function getSettings(): Promise<SiteSettings> {
+export const getSettings = cache(async (): Promise<SiteSettings> => {
   const defaults = defaultSettings();
   try {
     const rows = await getStore().list(TABLES.setting, { key: SETTINGS_KEY }, { limit: 1 });
@@ -100,7 +105,7 @@ export async function getSettings(): Promise<SiteSettings> {
     console.error('[repo] settings read failed', error);
     return defaults;
   }
-}
+});
 
 export async function saveSettings(patch: Partial<SiteSettings>): Promise<SiteSettings> {
   const current = await getSettings();
@@ -128,6 +133,7 @@ export const toWaitlist = (row: Row | null): WaitlistRow | null => {
     widgetColor: String(row.widgetColor ?? '#D4502E'),
     widgetText: row.widgetText ? String(row.widgetText) : null,
     isActive: row.isActive !== false,
+    launchAt: row.launchAt ? String(row.launchAt) : null,
     launchedAt: row.launchedAt ? String(row.launchedAt) : null,
     createdAt: String(row.createdAt ?? new Date().toISOString()),
     signupCount: Number(row.signupCount ?? 0),
@@ -172,10 +178,10 @@ export async function getWaitlistById(id: string): Promise<WaitlistRow | null> {
   return toWaitlist(await getStore().get(TABLES.waitlist, id));
 }
 
-export async function getWaitlistBySlug(slug: string): Promise<WaitlistRow | null> {
+export const getWaitlistBySlug = cache(async (slug: string): Promise<WaitlistRow | null> => {
   const rows = await getStore().list(TABLES.waitlist, { slug }, { limit: 1 });
   return toWaitlist(rows[0] ?? null);
-}
+});
 
 export async function uniqueSlug(base: string): Promise<string> {
   const store = getStore();
@@ -202,13 +208,16 @@ export async function listSignups(
   return rows.map((row) => toSignup(row)!).filter(Boolean);
 }
 
+/** High enough to count every signup a plan allows in one query. */
+export const FULL_SCAN = 100_000;
+
 export async function countSignups(waitlistId: string): Promise<number> {
-  const rows = await getStore().list(TABLES.signup, { waitlistId });
+  const rows = await getStore().list(TABLES.signup, { waitlistId }, { limit: FULL_SCAN });
   return rows.length;
 }
 
 export async function referralStats(waitlistId: string): Promise<{ total: number; completed: number }> {
-  const rows = await getStore().list(TABLES.referral, { waitlistId });
+  const rows = await getStore().list(TABLES.referral, { waitlistId }, { limit: FULL_SCAN });
   return { total: rows.length, completed: rows.filter((row) => row.status === 'completed').length };
 }
 
@@ -222,8 +231,13 @@ export interface JoinResult {
   alreadySignedUp: boolean;
   position: number;
   referralCode: string | null;
+  referralCount: number;
+  milestone: number;
+  accessGranted: boolean;
   emailSent: boolean;
   emailError?: string;
+  emailSkipped?: boolean;
+  emailNote?: string;
 }
 
 export async function joinWaitlist(input: {
@@ -235,6 +249,7 @@ export async function joinWaitlist(input: {
   visitorId?: string;
 }): Promise<JoinResult> {
   const store = getStore();
+  const settings = await getSettings();
   const existingRows = await store.list(
     TABLES.signup,
     { waitlistId: input.waitlist.id, email: input.email },
@@ -242,11 +257,19 @@ export async function joinWaitlist(input: {
   );
   const existing = toSignup(existingRows[0] ?? null);
   if (existing) {
+    const existingReferrals = await store.list(
+      TABLES.referral,
+      { waitlistId: input.waitlist.id, referrerId: existing.id },
+      { limit: FULL_SCAN },
+    );
     return {
       signup: existing,
       alreadySignedUp: true,
       position: await countSignups(input.waitlist.id),
       referralCode: signupCode(existing.id),
+      referralCount: existingReferrals.length,
+      milestone: settings.referralMilestone,
+      accessGranted: existing.accessGranted,
       emailSent: false,
     };
   }
@@ -267,9 +290,13 @@ export async function joinWaitlist(input: {
   )!;
 
   let referred = false;
-  if (input.referredByCode) {
+  if (settings.featureFlags.referrals && input.referredByCode) {
     const code = input.referredByCode.toUpperCase();
-    const subscriberRows = await store.list(TABLES.signup, { waitlistId: input.waitlist.id }, { limit: 5000 });
+    const subscriberRows = await store.list(
+      TABLES.signup,
+      { waitlistId: input.waitlist.id },
+      { limit: FULL_SCAN },
+    );
     const referrerSignup = subscriberRows
       .map(toSignup)
       .find((candidate) => candidate && candidate.id !== signup.id && signupCode(candidate.id) === code);
@@ -283,7 +310,51 @@ export async function joinWaitlist(input: {
         createdAt: now,
         status: 'completed',
       });
+      await track('referral_completed', {
+        properties: {
+          waitlistId: input.waitlist.id,
+          referrerId: referrerSignup.id,
+          signupId: signup.id,
+        },
+      });
       await store.update(TABLES.signup, signup.id, { referredBy: referrerSignup.id });
+
+      const referrerReferrals = await store.list(
+        TABLES.referral,
+        { waitlistId: input.waitlist.id, referrerId: referrerSignup.id },
+        { limit: FULL_SCAN },
+      );
+      if (
+        settings.referralMilestone > 0 &&
+        referrerReferrals.length >= settings.referralMilestone &&
+        !referrerSignup.accessGranted
+      ) {
+        await store.update(TABLES.signup, referrerSignup.id, {
+          accessGranted: true,
+          isVerified: true,
+        });
+        if (referrerSignup.status === 'active' && isDeliverableEmail(referrerSignup.email)) {
+          await sendEmail({
+            to: [referrerSignup.email],
+            subject: `You unlocked early access to ${input.waitlist.title}`,
+            text: [
+              `You referred ${referrerReferrals.length} friends to ${input.waitlist.title} and unlocked early access.`,
+              input.waitlist.productUrl ? `Start here: ${input.waitlist.productUrl}` : '',
+              '',
+              `Unsubscribe: ${siteUrl()}/w/${input.waitlist.slug}/unsubscribe`,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          });
+        }
+        await track('referral_milestone', {
+          properties: {
+            waitlistId: input.waitlist.id,
+            signupId: referrerSignup.id,
+            referrals: referrerReferrals.length,
+          },
+        });
+      }
     } else {
       const referrerRows = await store.list(TABLES.user, { referralCode: code }, { limit: 1 });
       const referrer = referrerRows[0];
@@ -304,25 +375,28 @@ export async function joinWaitlist(input: {
     }
   }
 
-  await store.update(TABLES.waitlist, input.waitlist.id, {
-    signupCount: input.waitlist.signupCount + 1,
-    referralCount: input.waitlist.referralCount + (referred ? 1 : 0),
-  });
-
   const position = await countSignups(input.waitlist.id);
-  const email = await sendEmail({
-    to: [input.email],
-    subject: `You're on the ${input.waitlist.title} list`,
-    text: [
-      `Thanks for joining ${input.waitlist.title}.`,
-      `You are number ${position} in line.`,
-      `Share your invite link to move up: ${siteUrl()}/w/${input.waitlist.slug}?ref=${signupCode(signup.id)}`,
-      '',
-      `Unsubscribe: ${siteUrl()}/w/${input.waitlist.slug}/unsubscribe?email=${encodeURIComponent(input.email)}`,
-    ].join('\n'),
+  const totals = await referralStats(input.waitlist.id);
+  await store.update(TABLES.waitlist, input.waitlist.id, {
+    signupCount: position,
+    referralCount: totals.total,
   });
+  const deliverable = isDeliverableEmail(input.email);
+  const email = deliverable
+    ? await sendEmail({
+        to: [input.email],
+        subject: `You're on the ${input.waitlist.title} list`,
+        text: [
+          `Thanks for joining ${input.waitlist.title}.`,
+          `You are number ${position} in line.`,
+          `Confirm your email: ${siteUrl()}/api/verify?token=${verificationToken(input.waitlist.id, signup.id)}`,
+          `Share your invite link to move up: ${siteUrl()}/w/${input.waitlist.slug}?ref=${signupCode(signup.id)}`,
+          '',
+          `Unsubscribe: ${siteUrl()}/w/${input.waitlist.slug}/unsubscribe?email=${encodeURIComponent(input.email)}`,
+        ].join('\n'),
+      })
+    : { ok: false, skipped: true };
 
-  const settings = await getSettings();
   if (settings.notifyOnSignup) {
     const owner = await store.get(TABLES.user, input.waitlist.ownerId);
     const ownerEmail = owner ? String(owner.email ?? '') : '';
@@ -347,8 +421,16 @@ export async function joinWaitlist(input: {
     alreadySignedUp: false,
     position,
     referralCode: signupCode(signup.id),
+    referralCount: 0,
+    milestone: settings.referralMilestone,
+    accessGranted: false,
     emailSent: email.ok,
-    emailError: email.error,
+    emailError: 'error' in email ? email.error : undefined,
+    emailSkipped: 'skipped' in email ? true : undefined,
+    emailNote:
+      'skipped' in email
+        ? 'That address uses a reserved test domain, so the signup was saved without a confirmation email.'
+        : undefined,
   };
 }
 
@@ -375,9 +457,13 @@ export async function grantEarlyAccess(
   );
   await store.update(TABLES.waitlist, waitlist.id, { launchedAt: new Date().toISOString() });
   let emailError: string | undefined;
-  if (pending.length > 0) {
+  const recipients = pending
+    .map((row) => String(row.email))
+    .filter((email) => isDeliverableEmail(email))
+    .slice(0, 50);
+  if (recipients.length > 0) {
     const result = await sendEmail({
-      to: pending.map((row) => String(row.email)).slice(0, 50),
+      to: recipients,
       subject: `${waitlist.title} is open`,
       text: `Early access to ${waitlist.title} is live.${
         waitlist.productUrl ? `\n\nStart here: ${waitlist.productUrl}` : ''
@@ -441,6 +527,23 @@ export async function businessMetrics(): Promise<Metrics> {
     newUsers7d: users.filter((row) => recent(row, 'createdAt')).length,
     newSignups7d: signups.filter((row) => recent(row, 'signedUpAt')).length,
   };
+}
+
+export async function listSignupsForWaitlists(
+  waitlistIds: string[],
+  perWaitlist = 2000,
+): Promise<SignupRow[]> {
+  if (waitlistIds.length === 0) return [];
+  const lists = await Promise.all(
+    waitlistIds.map((waitlistId) =>
+      getStore().list(
+        TABLES.signup,
+        { waitlistId },
+        { limit: perWaitlist, sortBy: 'signedUpAt', sortDirection: 'desc' },
+      ),
+    ),
+  );
+  return lists.flat().map((row) => toSignup(row)!).filter(Boolean);
 }
 
 export async function recentSignups(limit = 8): Promise<SignupRow[]> {

@@ -26,6 +26,16 @@ npm run build && npm start
 
 Without `TOTALUM_API_KEY` the app writes to `.data/dev-db.json` so the flows can be exercised locally; the owner console shows a development-store banner in that mode. Without `ATAI_API_KEY` every capability route returns an explicit error and `/admin` shows a "runtime not connected" warning — there is no fallback provider.
 
+## Launch mechanics
+
+- **Countdown** — set a launch date on any waitlist and the public page shows a live countdown. The date also feeds the Product JSON-LD `releaseDate`.
+- **Referral milestones** — Settings sets how many friends unlock early access. When a subscriber crosses the threshold, the app grants access, marks the email confirmed and emails them through `atai.email`.
+- **Double opt-in** — welcome emails include a signed confirmation link. `/api/verify` validates the HMAC, marks the signup verified and returns to the public page. Verified state is visible in the manage table and CSV.
+- **Launch checklist** — the manage page tracks page status, launch date, first signup, email confirmation and early-access grants.
+- **Referral console** — `/admin/referrals` shows the referral feed, top sharers and referral rate across every waitlist.
+- **CSV import** — the manage page imports an existing audience from a CSV with `email` and optional `name` columns. Duplicates, invalid addresses and plan-limit overflow are reported, and the signup count is reconciled after the import.
+
+
 ## Environment
 
 | Variable | Purpose |
@@ -36,6 +46,7 @@ Without `TOTALUM_API_KEY` the app writes to `.data/dev-db.json` so the flows can
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Seeds the first administrator once at startup. |
 | `ATAI_PRODUCT_ID_PRO` / `ATAI_PRODUCT_ID_BUSINESS` | Catalog product ids (`pdt_...`) charged by plan checkout. |
 | `GOOGLE_SITE_VERIFICATION` | Search Console token rendered in the root layout. |
+| `VERIFY_SECRET` | Optional HMAC secret for signup confirmation links. Falls back to the admin password and runtime key. |
 
 ## Totalum collections
 
@@ -43,7 +54,7 @@ Create these collections before pointing the app at Totalum. Field names match t
 
 - `user` — email, name, role (`user`/`admin`), status (`active`/`suspended`/`pending`), referralCode, referralCount, passwordHash, lastLogin, createdAt, settings (json: avatar data URL, notification preferences)
 - `session` — userId, tokenHash, userAgent, createdAt, expiresAt
-- `waitlist` — ownerId, slug, title, description, productName, productUrl, widgetColor, widgetText, isActive, launchedAt, createdAt, signupCount, referralCount
+- `waitlist` — ownerId, slug, title, description, productName, productUrl, widgetColor, widgetText, isActive, launchAt, launchedAt, createdAt, signupCount, referralCount
 - `waitlist_signup` — waitlistId, userId, email, name, referredBy, signedUpAt, isVerified, status (`active`/`bounced`/`unsubscribed`), accessGranted
 - `referral` — waitlistId, referrerId, referredSignupId, createdAt, status (`active`/`completed`)
 - `admin_log` — adminId, adminEmail, action, targetId, details (json), createdAt
@@ -58,6 +69,10 @@ Indexes worth having from day one: `waitlist.slug`, `waitlist.ownerId`, `waitlis
 Public: `/`, `/pricing`, `/explore`, `/w/[slug]`, `/w/[slug]/unsubscribe`, `/terms`, `/privacy`, `/contact`, `/login`, `/signup`, `/sitemap.xml`, `/robots.txt`.
 
 Signed in: `/dashboard`, `/waitlists/new`, `/waitlists/[id]`, `/account`.
+
+Owner console: `/admin`, `/admin/users`, `/admin/waitlists`, `/admin/signups`, `/admin/referrals`, `/admin/payments`, `/admin/analytics`, `/admin/messages`, `/admin/settings`, `/admin/legal`, `/admin/activity`.
+
+Capability routes: `/api/ai/describe`, `/api/checkout`, `/api/voice/announce`, `/api/search/mentions`, `/api/verify`.
 
 Owner console: `/admin` (overview), `/admin/users`, `/admin/users/[id]`, `/admin/waitlists`, `/admin/signups`, `/admin/payments`, `/admin/analytics`, `/admin/messages`, `/admin/settings`, `/admin/legal`, `/admin/activity`, plus `/admin/signin` and the one-time `/admin/setup`.
 

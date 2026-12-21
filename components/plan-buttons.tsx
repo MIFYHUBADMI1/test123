@@ -51,18 +51,26 @@ export default function PlanButtons({
         </div>
       ) : null}
       <div className="grid gap-4 md:grid-cols-3">
-        {plans.map((plan) => {
+        {plans.map((plan, index) => {
           const isCurrent = currentPlan === plan.id;
           return (
             <div
               key={plan.id}
-              className={`flex flex-col rounded-xl border p-6 ${
-                plan.highlighted ? 'border-ember/40 bg-white shadow-lift' : 'border-paper-line bg-white'
+              className={`lift animate-rise relative flex flex-col overflow-hidden rounded-2xl border p-6 ${
+                plan.highlighted
+                  ? 'border-ember/40 bg-white shadow-glow'
+                  : 'border-paper-line bg-white'
               }`}
+              style={{ animationDelay: `${index * 70}ms` }}
             >
+              {plan.highlighted ? (
+                <span className="pointer-events-none absolute -right-14 -top-14 h-32 w-32 rounded-full bg-ember/15 blur-2xl" aria-hidden />
+              ) : null}
               <div className="flex items-center justify-between">
                 <p className="eyebrow">{plan.name}</p>
-                {plan.highlighted ? <span className="chip border-ember/30 text-ember-dark">Popular</span> : null}
+                {plan.highlighted ? (
+                  <span className="chip border-ember/30 bg-ember-soft text-ember-dark">Most popular</span>
+                ) : null}
               </div>
               <p className="mt-3 font-display text-4xl font-semibold text-ink">
                 ${plan.priceMonthly}
@@ -72,7 +80,7 @@ export default function PlanButtons({
               <ul className="mt-4 flex-1 space-y-2 text-sm text-ink-soft">
                 {plan.features.map((feature) => (
                   <li key={feature} className="flex gap-2">
-                    <span aria-hidden className="text-moss">
+                    <span aria-hidden className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-moss-soft text-[10px] text-moss">
                       ✓
                     </span>
                     {feature}

@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     if (!result.ok) return json({ error: result.error }, 400);
 
     await track('account_created', { userId: user.id, properties: { plan: user.plan } });
-    return json({ ok: true, redirect: '/dashboard' });
+    return json({ ok: true, redirect: '/waitlists/new?welcome=1' });
   } catch (error) {
     return apiError(error);
   }

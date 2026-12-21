@@ -10,12 +10,21 @@ interface Props {
   aiEnabled: boolean;
 }
 
+function toLocalInput(value: string | null | undefined): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function WaitlistForm({ mode, waitlist, aiEnabled }: Props) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [aiPending, setAiPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiFilled, setAiFilled] = useState(false);
   const [description, setDescription] = useState(waitlist?.description ?? '');
   const [title, setTitle] = useState(waitlist?.title ?? '');
   const [productName, setProductName] = useState(waitlist?.productName ?? '');
@@ -23,6 +32,7 @@ export default function WaitlistForm({ mode, waitlist, aiEnabled }: Props) {
   async function draftWithAi() {
     setAiPending(true);
     setAiError(null);
+    setAiFilled(false);
     try {
       const response = await fetch('/api/ai/describe', {
         method: 'POST',
@@ -34,6 +44,7 @@ export default function WaitlistForm({ mode, waitlist, aiEnabled }: Props) {
         setAiError(data.error ?? 'The copy assistant is unavailable.');
       } else if (data.description) {
         setDescription(data.description);
+        setAiFilled(true);
       }
     } catch {
       setAiError('The copy assistant is unavailable.');
@@ -52,6 +63,7 @@ export default function WaitlistForm({ mode, waitlist, aiEnabled }: Props) {
       productName: String(form.get('productName') ?? ''),
       description: String(form.get('description') ?? ''),
       productUrl: String(form.get('productUrl') ?? ''),
+      launchAt: String(form.get('launchAt') ?? ''),
       widgetColor: String(form.get('widgetColor') ?? ''),
       widgetText: String(form.get('widgetText') ?? ''),
       isActive: form.get('isActive') === 'on',
@@ -145,7 +157,19 @@ export default function WaitlistForm({ mode, waitlist, aiEnabled }: Props) {
           onChange={(event) => setDescription(event.target.value)}
           placeholder="One clear sentence on what you are launching and who it is for."
         />
-        {aiError ? <p className="mt-1.5 text-xs text-ember-dark">{aiError}</p> : null}
+        <div aria-live="polite">
+          {aiError ? (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ember/30 bg-ember-soft px-3 py-2 text-xs text-ember-dark">
+              <span className="max-w-[32rem]">{aiError}</span>
+              <button type="button" className="btn-quiet text-[11px] text-ember-dark" onClick={draftWithAi}>
+                Retry
+              </button>
+            </div>
+          ) : null}
+          {aiFilled ? (
+            <p className="mt-1.5 animate-pop text-xs text-moss">Draft added. Edit it however you like.</p>
+          ) : null}
+        </div>
         {!aiEnabled ? (
           <p className="mt-1.5 text-xs text-ink-mute">AI copy is switched off in admin settings.</p>
         ) : null}
@@ -164,6 +188,20 @@ export default function WaitlistForm({ mode, waitlist, aiEnabled }: Props) {
           defaultValue={waitlist?.productUrl ?? ''}
           placeholder="https://yourproduct.com"
         />
+      </div>
+
+      <div>
+        <label className="label" htmlFor="launchAt">
+          Launch date <span className="normal-case tracking-normal text-ink-mute">(optional)</span>
+        </label>
+        <input
+          id="launchAt"
+          name="launchAt"
+          type="datetime-local"
+          className="field"
+          defaultValue={toLocalInput(waitlist?.launchAt)}
+        />
+        <p className="mt-1.5 text-xs text-ink-mute">Adds a live countdown to the public page.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

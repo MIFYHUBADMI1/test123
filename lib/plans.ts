@@ -7,6 +7,8 @@ export interface Plan {
   blurb: string;
   features: string[];
   productEnv?: string;
+  /** Catalog product id (pdt_…) used for checkout. Editable in the owner console. */
+  productId?: string;
   highlighted?: boolean;
 }
 

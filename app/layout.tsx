@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import './globals.css';
 import { BRAND, siteUrl } from '@/lib/config';
@@ -35,6 +35,12 @@ export const metadata: Metadata = {
       'Create a launch-ready waitlist in minutes, grow it with built-in referral links, and grant early access with one click.',
   },
   robots: { index: true, follow: true },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#FBFAF7',
+  width: 'device-width',
+  initialScale: 1,
 };
 
 const nav = [
@@ -82,6 +88,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('motion')}}catch(e){}",
+          }}
+        />
         {verification ? <meta name="google-site-verification" content={verification} /> : null}
         <script
           type="application/ld+json"
@@ -96,6 +108,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           >
             Skip to content
           </a>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-ember/40 to-transparent" />
           <div className="shell flex h-16 items-center justify-between gap-4">
             <Link href="/" aria-label={`${BRAND} home`}>
               <Logo />
@@ -105,9 +118,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="text-sm font-medium text-ink-soft transition hover:text-ink"
+                  className="group relative text-sm font-medium text-ink-soft transition hover:text-ink"
                 >
                   {item.label}
+                  <span className="absolute -bottom-1.5 left-0 h-px w-0 bg-ember transition-all duration-300 group-hover:w-full" />
                 </Link>
               ))}
             </nav>

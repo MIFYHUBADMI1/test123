@@ -12,7 +12,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function NewWaitlistPage() {
+export default async function NewWaitlistPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ welcome?: string }>;
+}) {
+  const { welcome } = await searchParams;
   const user = await requireUser('/waitlists/new');
   const [settings, waitlists] = await Promise.all([getSettings(), listUserWaitlists(user.id)]);
   const plan = planById(settings.plans, user.plan);
@@ -27,6 +32,27 @@ export default async function NewWaitlistPage() {
       <p className="mt-2 text-sm text-ink-mute">
         The public page is live as soon as you save. You can change any of this later.
       </p>
+
+      {welcome === '1' ? (
+        <div className="mt-6 rounded-2xl border border-ember/20 bg-ember-soft/50 p-5">
+          <p className="eyebrow">Welcome aboard</p>
+          <h2 className="mt-1 font-display text-2xl text-ink">Your first launch in three steps</h2>
+          <ol className="mt-3 grid gap-3 text-sm text-ink-soft sm:grid-cols-3">
+            <li className="rounded-xl border border-paper-line bg-white p-3">
+              <span className="font-semibold text-ink">1. Name it</span>
+              <p className="mt-1 text-xs leading-5 text-ink-mute">Add the product, a short pitch and your accent colour.</p>
+            </li>
+            <li className="rounded-xl border border-paper-line bg-white p-3">
+              <span className="font-semibold text-ink">2. Share the link</span>
+              <p className="mt-1 text-xs leading-5 text-ink-mute">Every subscriber gets an invite link that tracks referrals.</p>
+            </li>
+            <li className="rounded-xl border border-paper-line bg-white p-3">
+              <span className="font-semibold text-ink">3. Grant access</span>
+              <p className="mt-1 text-xs leading-5 text-ink-mute">On launch day, invite the list in one click and export the CSV.</p>
+            </li>
+          </ol>
+        </div>
+      ) : null}
 
       {atLimit ? (
         <div className="mt-6">

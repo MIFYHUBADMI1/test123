@@ -1,8 +1,10 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
-import { adminSeed, isProduction } from './config';
+import { adminSeed, isProduction, siteUrl } from './config';
+import { sendEmail } from './atai';
 import { getStore, Row } from './store';
 import { TABLES } from './tables';
 import type { SessionRow, UserRow } from './types';
@@ -214,7 +216,7 @@ export async function readSession(): Promise<SessionContext | null> {
   };
 }
 
-export async function currentUser(): Promise<UserRow | null> {
+export const currentUser = cache(async (): Promise<UserRow | null> => {
   try {
     const context = await readSession();
     return context?.user ?? null;
@@ -222,7 +224,7 @@ export async function currentUser(): Promise<UserRow | null> {
     console.error('[auth] session read failed', error);
     return null;
   }
-}
+});
 
 export async function signIn(
   email: string,
@@ -250,6 +252,71 @@ export async function signOut(): Promise<void> {
     await Promise.all(rows.map((row) => store.remove(TABLES.session, String(row.id))));
   }
   await clearSessionCookie();
+}
+
+const RESET_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Issues a single-use reset link. Always reports success so the endpoint
+ * cannot be used to enumerate accounts.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  const user = await findUserByEmail(email);
+  if (!user) return;
+  const token = `${user.id}.${randomBytes(24).toString('hex')}`;
+  const settings = {
+    ...(user.settings ?? {}),
+    resetTokenHash: sha256(token),
+    resetExpiresAt: Date.now() + RESET_TTL_MS,
+  };
+  await getStore().update(TABLES.user, user.id, { settings });
+  await sendEmail({
+    to: [user.email],
+    subject: 'Reset your waitelisted password',
+    text: [
+      `Hi ${user.name.split(' ')[0] || 'there'},`,
+      '',
+      'Use the link below to choose a new password. It expires in 30 minutes and works once.',
+      `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}`,
+      '',
+      'If you did not ask for this, you can ignore the email.',
+    ].join('\n'),
+  });
+}
+
+export async function resetPassword(
+  token: string,
+  password: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const separator = token.indexOf('.');
+  const userId = separator > 0 ? token.slice(0, separator) : '';
+  if (!userId) return { ok: false, error: 'This reset link is invalid or has expired.' };
+  const user = await findUserById(userId);
+  if (!user) return { ok: false, error: 'This reset link is invalid or has expired.' };
+  const settings = user.settings ?? {};
+  const expected = String(settings.resetTokenHash ?? '');
+  const actual = sha256(token);
+  if (!expected || expected.length !== actual.length) {
+    return { ok: false, error: 'This reset link is invalid or has expired.' };
+  }
+  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(actual))) {
+    return { ok: false, error: 'This reset link is invalid or has expired.' };
+  }
+  if (Number(settings.resetExpiresAt ?? 0) < Date.now()) {
+    return { ok: false, error: 'This reset link has expired. Request a new one.' };
+  }
+
+  const nextSettings = { ...settings };
+  delete nextSettings.resetTokenHash;
+  delete nextSettings.resetExpiresAt;
+  await getStore().update(TABLES.user, user.id, {
+    passwordHash: await hashPassword(cleanPassword(password)),
+    settings: nextSettings,
+  });
+
+  const sessions = await getStore().list(TABLES.session, { userId: user.id });
+  await Promise.all(sessions.map((row) => getStore().remove(TABLES.session, String(row.id))));
+  return { ok: true };
 }
 
 export async function requireUser(nextPath = '/dashboard'): Promise<UserRow> {

@@ -12,6 +12,24 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 export const isEmail = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_EMAIL && EMAIL_PATTERN.test(value.trim());
 
+const PLACEHOLDER_DOMAINS = new Set([
+  'example.com',
+  'example.org',
+  'example.net',
+  'test.com',
+  'test.test',
+  'invalid',
+  'localhost',
+]);
+
+/** True for RFC-reserved or obviously fake domains that can never receive mail. */
+export const isDeliverableEmail = (email: string): boolean => {
+  const domain = email.split('@')[1]?.toLowerCase() ?? '';
+  if (!domain) return false;
+  if (PLACEHOLDER_DOMAINS.has(domain)) return false;
+  return !/\.(test|invalid|example|localhost)$/.test(domain);
+};
+
 export const cleanEmail = (value: unknown): string => {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
   if (!isEmail(email)) throw new ValidationError('Enter a valid email address.');
@@ -81,3 +99,12 @@ export const cleanColor = (value: unknown): string => {
 
 export const toBool = (value: unknown): boolean =>
   value === true || value === 'true' || value === 'on' || value === '1';
+
+
+export function optionalDate(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) throw new ValidationError('Launch date must be a valid date.');
+  if (date.getFullYear() > 2100) throw new ValidationError('Launch date is too far in the future.');
+  return date.toISOString();
+}

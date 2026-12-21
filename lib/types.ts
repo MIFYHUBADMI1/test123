@@ -29,6 +29,7 @@ export interface WaitlistRow {
   widgetColor: string;
   widgetText: string | null;
   isActive: boolean;
+  launchAt: string | null;
   launchedAt: string | null;
   createdAt: string;
   signupCount: number;

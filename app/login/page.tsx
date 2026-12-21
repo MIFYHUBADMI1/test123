@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; email?: string }>;
+  searchParams: Promise<{ next?: string; email?: string; reset?: string }>;
 }) {
   const params = await searchParams;
   const user = await currentUser();
@@ -23,7 +23,9 @@ export default async function LoginPage({
   const next = params.next && params.next.startsWith('/') ? params.next : '/dashboard';
 
   return (
-    <div className="shell grid gap-10 py-16 lg:grid-cols-[1fr_420px] lg:items-center">
+    <div className="relative overflow-hidden">
+      <div className="absolute inset-0 bg-aurora-warm opacity-50" aria-hidden />
+      <div className="shell relative grid gap-10 py-16 lg:grid-cols-[1fr_420px] lg:items-center">
       <div className="max-w-lg">
         <p className="eyebrow">Welcome back</p>
         <h1 className="mt-2 font-display text-4xl text-ink">Pick up where your list left off.</h1>
@@ -37,10 +39,23 @@ export default async function LoginPage({
           </Link>
           .
         </p>
+        <p className="mt-3 text-sm text-ink-mute">
+          Forgot your password?{' '}
+          <Link href="/forgot-password" className="font-semibold text-ink hover:underline">
+            Reset it
+          </Link>
+          .
+        </p>
       </div>
       <Card className="p-6">
+        {params.reset === '1' ? (
+          <div className="mb-4 animate-pop rounded-lg border border-moss/30 bg-moss-soft px-3 py-2 text-sm text-moss">
+            Password updated. Sign in with your new password.
+          </div>
+        ) : null}
         <AuthForm mode="login" next={next} />
       </Card>
+      </div>
     </div>
   );
 }

@@ -19,7 +19,9 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const next = params.next && params.next.startsWith('/') ? params.next : '/dashboard';
 
   return (
-    <div className="shell grid gap-10 py-16 lg:grid-cols-[1fr_420px] lg:items-center">
+    <div className="relative overflow-hidden">
+      <div className="absolute inset-0 bg-aurora-warm opacity-50" aria-hidden />
+      <div className="shell relative grid gap-10 py-16 lg:grid-cols-[1fr_420px] lg:items-center">
       <div className="max-w-lg">
         <p className="eyebrow">Free plan</p>
         <h1 className="mt-2 font-display text-4xl text-ink">Start your first waitlist.</h1>
@@ -40,9 +42,10 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
           .
         </p>
       </div>
-      <Card className="p-6">
+      <Card className="animate-pop p-6">
         <AuthForm mode="signup" next={next} />
       </Card>
+      </div>
     </div>
   );
 }

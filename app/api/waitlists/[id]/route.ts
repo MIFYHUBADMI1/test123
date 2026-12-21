@@ -8,6 +8,7 @@ import {
   cleanColor,
   cleanMultiline,
   cleanText,
+  optionalDate,
   optionalText,
   safeHttpUrl,
   toBool,
@@ -44,6 +45,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (body.widgetColor !== undefined) updates.widgetColor = cleanColor(body.widgetColor);
     if (body.widgetText !== undefined) updates.widgetText = optionalText(body.widgetText, 40, 'Button label');
     if (body.isActive !== undefined) updates.isActive = toBool(body.isActive);
+    if (body.launchAt !== undefined) updates.launchAt = optionalDate(body.launchAt);
 
     if (Object.keys(updates).length === 0) throw new ValidationError('Nothing to update.');
     const row = await getStore().update(TABLES.waitlist, id, updates);

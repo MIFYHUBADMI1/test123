@@ -20,6 +20,13 @@ export async function POST(request: Request) {
     if (body.referralRewardText !== undefined) {
       patch.referralRewardText = cleanText(body.referralRewardText, 240, 'Referral reward text');
     }
+    if (body.referralMilestone !== undefined) {
+      const milestone = Number(body.referralMilestone);
+      if (!Number.isInteger(milestone) || milestone < 0 || milestone > 100) {
+        throw new ValidationError('Referral milestone must be a whole number between 0 and 100.');
+      }
+      patch.referralMilestone = milestone;
+    }
     if (body.notifyOnSignup !== undefined) patch.notifyOnSignup = toBool(body.notifyOnSignup);
     if (body.notifyOnLaunch !== undefined) patch.notifyOnLaunch = toBool(body.notifyOnLaunch);
     if (body.featureFlags && typeof body.featureFlags === 'object') {
@@ -45,6 +52,9 @@ export async function POST(request: Request) {
         if (!Number.isInteger(maxSignups) || maxSignups < 1) {
           throw new ValidationError(`Plan ${index + 1}: signup limit must be at least 1.`);
         }
+        if (typeof item.productId === 'string' && item.productId.trim() && !/^pdt_[A-Za-z0-9_-]{3,}$/.test(item.productId.trim())) {
+          throw new ValidationError(`Plan ${index + 1}: product id must look like pdt_…`);
+        }
         const existing = current.plans.find((plan) => plan.id === id);
         return {
           id,
@@ -62,6 +72,10 @@ export async function POST(request: Request) {
                   .slice(0, 8)
               : existing?.features ?? [],
           productEnv: existing?.productEnv,
+          productId:
+            typeof item.productId === 'string' && item.productId.trim()
+              ? item.productId.trim()
+              : undefined,
           highlighted: toBool(item.highlighted),
         };
       });

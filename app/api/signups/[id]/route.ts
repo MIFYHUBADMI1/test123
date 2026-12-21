@@ -2,7 +2,7 @@ import { apiError, json, readJson } from '@/lib/api';
 import { currentUser } from '@/lib/auth';
 import { getStore } from '@/lib/store';
 import { TABLES } from '@/lib/tables';
-import { getWaitlistById } from '@/lib/repo';
+import { FULL_SCAN, getWaitlistById } from '@/lib/repo';
 import { toBool, ValidationError } from '@/lib/validation';
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -49,7 +49,21 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     if (!waitlist || (waitlist.ownerId !== user.id && user.role !== 'admin')) {
       return json({ error: 'You do not have access to this signup.' }, 403);
     }
-    await getStore().remove(TABLES.signup, id);
+    const store = getStore();
+    const referrals = await store.list(TABLES.referral, { waitlistId: waitlist.id }, { limit: FULL_SCAN });
+    const attached = referrals.filter(
+      (row) => String(row.referrerId) === id || String(row.referredSignupId) === id,
+    );
+    await Promise.all(attached.map((row) => store.remove(TABLES.referral, String(row.id))));
+    await store.remove(TABLES.signup, id);
+    const [remainingSignups, remainingReferrals] = await Promise.all([
+      store.list(TABLES.signup, { waitlistId: waitlist.id }, { limit: FULL_SCAN }),
+      store.list(TABLES.referral, { waitlistId: waitlist.id }, { limit: FULL_SCAN }),
+    ]);
+    await store.update(TABLES.waitlist, waitlist.id, {
+      signupCount: remainingSignups.length,
+      referralCount: remainingReferrals.length,
+    });
     return json({ ok: true });
   } catch (error) {
     return apiError(error);

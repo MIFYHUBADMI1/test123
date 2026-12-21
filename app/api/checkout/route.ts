@@ -21,11 +21,12 @@ export async function POST(request: Request) {
       return json(
         { error: 'Payments are not connected: ATAI_API_KEY is missing on the server.' }, 503);
     }
-    const productId = plan.productEnv ? process.env[plan.productEnv]?.trim() : '';
+    const productId =
+      plan.productId?.trim() || (plan.productEnv ? process.env[plan.productEnv]?.trim() : '');
     if (!productId) {
       return json(
         {
-          error: `This plan has no catalog product yet. Set ${plan.productEnv ?? 'the product id'} to the pdt_ id for ${plan.name}.`,
+          error: `This plan has no catalog product yet. Add a pdt_ product id for ${plan.name} in the owner console under Settings → Plans.`,
         }, 503);
     }
 

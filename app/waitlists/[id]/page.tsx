@@ -12,9 +12,14 @@ import {
 import { formatDateTime, formatNumber, timeAgo } from '@/lib/format';
 import { referralUrl, shareTargets, waitlistUrl } from '@/lib/links';
 import { Badge, Breadcrumbs, Card, EmptyState, SectionHeading, Stat } from '@/components/ui';
+import CountUp from '@/components/count-up';
+import Reveal from '@/components/reveal';
 import ShareBox from '@/components/share-box';
+import MarketScan from '@/components/market-scan';
 import WaitlistForm from '@/components/waitlist-form';
+import ImportSignups from '@/components/import-signups';
 import { DeleteWaitlistButton, LaunchButton, SignupRowActions } from '@/components/manage-actions';
+import { Check } from '@/components/icons';
 
 export const metadata: Metadata = {
   title: 'Manage waitlist',
@@ -58,7 +63,17 @@ export default async function ManageWaitlistPage({
       : emailBySignupId.get(referrerId) ?? `Account ${referrerId.slice(0, 8)}`;
   const referralRows = await listReferrals(id, 20);
   const pendingAccess = allSignups.filter((signup) => !signup.accessGranted && signup.status === 'active').length;
+  const granted = allSignups.filter((signup) => signup.accessGranted).length;
+  const grantedPct = allSignups.length === 0 ? 0 : Math.round((granted / allSignups.length) * 100);
   const url = waitlistUrl(waitlist.slug);
+  const checklist = [
+    { label: 'Public page is live', done: waitlist.isActive },
+    { label: 'Launch date is set', done: Boolean(waitlist.launchAt || waitlist.launchedAt) },
+    { label: 'First signup collected', done: allSignups.length > 0 },
+    { label: 'At least one email confirmed', done: allSignups.some((signup) => signup.isVerified) },
+    { label: 'Early access granted', done: granted > 0 },
+  ];
+  const checklistDone = checklist.filter((item) => item.done).length;
 
   return (
     <div className="shell py-10">
@@ -80,12 +95,14 @@ export default async function ManageWaitlistPage({
           <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-mute">{waitlist.description}</p>
           <p className="mt-2 font-mono text-[11px] text-ink-mute">
             /w/{waitlist.slug} · created {formatDateTime(waitlist.createdAt)}
+            {waitlist.launchAt ? ` · launches ${formatDateTime(waitlist.launchAt)}` : ''}
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Link href={`/w/${waitlist.slug}`} className="btn-ghost">
             View public page
           </Link>
+          <ImportSignups waitlistId={waitlist.id} />
           <a href={`/api/waitlists/${waitlist.id}/export`} className="btn-primary">
             Export CSV
           </a>
@@ -93,17 +110,37 @@ export default async function ManageWaitlistPage({
       </div>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Signups" value={formatNumber(allSignups.length)} tone="accent" />
-        <Stat label="Referrals" value={formatNumber(referrals.total)} hint="Credited to a sharer" />
-        <Stat
-          label="Early access"
-          value={formatNumber(allSignups.filter((signup) => signup.accessGranted).length)}
-          hint={`${pendingAccess} waiting`}
-        />
-        <Stat
-          label="Unsubscribed"
-          value={formatNumber(allSignups.filter((signup) => signup.status === 'unsubscribed').length)}
-        />
+        <Reveal>
+          <Stat
+            label="Signups"
+            value={<CountUp value={allSignups.length} />}
+            tone="accent"
+          />
+        </Reveal>
+        <Reveal delay={60}>
+          <Stat
+            label="Referrals"
+            value={<CountUp value={referrals.total} />}
+            hint="Credited to a sharer"
+          />
+        </Reveal>
+        <Reveal delay={120}>
+          <Stat
+            label="Early access"
+            value={<CountUp value={granted} />}
+            hint={`${pendingAccess} waiting · ${grantedPct}% invited`}
+          />
+        </Reveal>
+        <Reveal delay={180}>
+          <Stat
+            label="Unsubscribed"
+            value={
+              <CountUp
+                value={allSignups.filter((signup) => signup.status === 'unsubscribed').length}
+              />
+            }
+          />
+        </Reveal>
       </div>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[1.6fr_1fr]">
@@ -161,11 +198,19 @@ export default async function ManageWaitlistPage({
                             {signup.name ? (
                               <span className="block text-xs text-ink-mute">{signup.name}</span>
                             ) : null}
-                            {signup.status !== 'active' ? (
-                              <span className="mt-1 block">
+                            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em]">
+                              {signup.isVerified ? (
+                                <span className="inline-flex items-center gap-1 text-moss">
+                                  <Check className="h-3 w-3" />
+                                  Verified
+                                </span>
+                              ) : (
+                                <span className="text-ink-mute">Unverified</span>
+                              )}
+                              {signup.status !== 'active' ? (
                                 <Badge tone="danger">{signup.status}</Badge>
-                              </span>
-                            ) : null}
+                              ) : null}
+                            </span>
                           </td>
                           <td className="whitespace-nowrap text-xs">{timeAgo(signup.signedUpAt)}</td>
                           <td className="text-xs">{signup.referredBy ? 'Referral' : 'Direct'}</td>
@@ -206,7 +251,55 @@ export default async function ManageWaitlistPage({
 
         <aside className="space-y-6">
           <Card className="p-5">
-            <p className="eyebrow">Launch day</p>
+            <div className="flex items-center justify-between">
+              <p className="eyebrow">Launch checklist</p>
+              <span className="text-xs font-semibold text-ink">
+                {checklistDone}/{checklist.length}
+              </span>
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper-sunk">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-moss to-gold transition-all duration-700"
+                style={{ width: `${(checklistDone / checklist.length) * 100}%` }}
+              />
+            </div>
+            <ul className="mt-4 space-y-2">
+              {checklist.map((item) => (
+                <li key={item.label} className="flex items-center gap-2 text-xs">
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      item.done ? 'border-moss bg-moss text-white' : 'border-paper-line bg-white text-ink-mute'
+                    }`}
+                  >
+                    {item.done ? <Check className="h-2.5 w-2.5" /> : null}
+                  </span>
+                  <span className={item.done ? 'text-ink-soft' : 'text-ink-mute'}>{item.label}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex items-center justify-between">
+              <p className="eyebrow">Early access</p>
+              <span className="text-xs font-semibold text-ink">{grantedPct}%</span>
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper-sunk">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-ember via-gold to-plum transition-all duration-700"
+                style={{ width: `${grantedPct}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-ink-mute">
+              {granted} of {allSignups.length} invited · {pendingAccess} waiting
+            </p>
+            {settings.referralMilestone > 0 ? (
+              <p className="mt-1 text-xs text-ink-mute">
+                Auto-grant at {settings.referralMilestone} referrals
+              </p>
+            ) : null}
+            <div className="mt-4 border-t border-paper-line pt-4">
+              <p className="eyebrow">Launch day</p>
             <p className="mt-2 text-sm leading-6 text-ink-mute">
               Granting access marks every active signup as invited, records the launch time and emails
               the list through the Atai runtime.
@@ -217,6 +310,7 @@ export default async function ManageWaitlistPage({
             {waitlist.launchedAt ? (
               <p className="mt-3 text-xs text-ink-mute">Launched {formatDateTime(waitlist.launchedAt)}</p>
             ) : null}
+            </div>
           </Card>
 
           <Card className="p-5">
@@ -230,6 +324,10 @@ export default async function ManageWaitlistPage({
                 {referralUrl(waitlist.slug, user.referralCode || 'YOURCODE')}
               </p>
             </div>
+          </Card>
+
+          <Card className="p-5">
+            <MarketScan waitlistId={waitlist.id} />
           </Card>
 
           <Card className="p-5">

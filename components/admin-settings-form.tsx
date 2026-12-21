@@ -9,6 +9,7 @@ interface Props {
   tagline: string;
   supportEmail: string;
   referralRewardText: string;
+  referralMilestone: number;
   notifyOnSignup: boolean;
   notifyOnLaunch: boolean;
   featureFlags: { aiCopy: boolean; referrals: boolean; publicDirectory: boolean };
@@ -47,6 +48,7 @@ export default function AdminSettingsForm(props: Props) {
       tagline: String(form.get('tagline') ?? ''),
       supportEmail: String(form.get('supportEmail') ?? ''),
       referralRewardText: String(form.get('referralRewardText') ?? ''),
+      referralMilestone: Number(form.get('referralMilestone') ?? props.referralMilestone),
       notifyOnSignup: form.get('notifyOnSignup') === 'on',
       notifyOnLaunch: form.get('notifyOnLaunch') === 'on',
       featureFlags: {
@@ -62,6 +64,7 @@ export default function AdminSettingsForm(props: Props) {
         maxSignups: Number(form.get(`plan-signups-${plan.id}`) ?? plan.maxSignups),
         blurb: String(form.get(`plan-blurb-${plan.id}`) ?? plan.blurb),
         features: String(form.get(`plan-features-${plan.id}`) ?? plan.features.join('\n')),
+        productId: String(form.get(`plan-product-${plan.id}`) ?? plan.productId ?? ''),
         highlighted: form.get(`plan-highlighted-${plan.id}`) === 'on',
       })),
     };
@@ -141,6 +144,27 @@ export default function AdminSettingsForm(props: Props) {
           required
           maxLength={240}
         />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="referralMilestone">
+            Referral milestone
+          </label>
+          <input
+            id="referralMilestone"
+            name="referralMilestone"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            className="field"
+            defaultValue={props.referralMilestone}
+          />
+          <p className="mt-1.5 text-xs text-ink-mute">
+            Friends needed to unlock early access automatically. Use 0 to switch it off.
+          </p>
+        </div>
       </div>
 
       <fieldset>
@@ -241,7 +265,7 @@ export default function AdminSettingsForm(props: Props) {
                 </div>
                 <div>
                   <label className="label" htmlFor={`plan-signups-${plan.id}`}>
-                    Signups each
+                    Signups
                   </label>
                   <input
                     id={`plan-signups-${plan.id}`}
@@ -264,6 +288,18 @@ export default function AdminSettingsForm(props: Props) {
                     className="field"
                     defaultValue={plan.blurb}
                     maxLength={200}
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="label" htmlFor={`plan-product-${plan.id}`}>
+                    Catalog product id
+                  </label>
+                  <input
+                    id={`plan-product-${plan.id}`}
+                    name={`plan-product-${plan.id}`}
+                    className="field font-mono text-xs"
+                    defaultValue={plan.productId ?? ''}
+                    placeholder="pdt_… (optional on the free plan)"
                   />
                 </div>
               </div>
@@ -300,11 +336,13 @@ export default function AdminSettingsForm(props: Props) {
                   ) : null}
                 </div>
               </div>
-              {plan.productEnv ? (
-                <p className="mt-2 text-[11px] text-ink-mute">
-                  Checkout product: <code className="font-mono">{plan.productEnv}</code> environment variable
-                </p>
-              ) : null}
+              <p className="mt-2 text-[11px] text-ink-mute">
+                Checkout uses the product id above. {plan.productEnv ? (
+                  <>
+                    Fallback: <code className="font-mono">{plan.productEnv}</code>.
+                  </>
+                ) : null}
+              </p>
             </div>
           ))}
         </div>

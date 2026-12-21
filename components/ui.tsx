@@ -33,23 +33,36 @@ export function Stat({
   value,
   hint,
   tone = 'default',
+  icon,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   hint?: string;
   tone?: 'default' | 'accent';
+  icon?: ReactNode;
 }) {
   return (
-    <div className="card p-4">
-      <p className="eyebrow">{label}</p>
+    <div className="group card relative overflow-hidden p-4 transition duration-300 hover:-translate-y-0.5 hover:shadow-lift">
+      <span
+        className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-gradient-to-br from-ember/10 to-gold/10 opacity-0 blur-xl transition-opacity duration-500 group-hover:opacity-100"
+        aria-hidden
+      />
+      <div className="relative flex items-start justify-between gap-2">
+        <p className="eyebrow">{label}</p>
+        {icon ? (
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-paper-sunk text-ink-mute transition group-hover:text-ember">
+            {icon}
+          </span>
+        ) : null}
+      </div>
       <p
-        className={`mt-2 font-display text-3xl font-semibold ${
+        className={`relative mt-2 font-display text-3xl font-semibold ${
           tone === 'accent' ? 'text-ember' : 'text-ink'
         }`}
       >
         {value}
       </p>
-      {hint ? <p className="mt-1 text-xs text-ink-mute">{hint}</p> : null}
+      {hint ? <p className="relative mt-1 text-xs text-ink-mute">{hint}</p> : null}
     </div>
   );
 }

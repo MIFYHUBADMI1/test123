@@ -9,6 +9,7 @@ import {
   cleanColor,
   cleanMultiline,
   cleanText,
+  optionalDate,
   optionalText,
   safeHttpUrl,
   slugify,
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
     if (body.productUrl && !productUrl) throw new ValidationError('Product URL must be a valid http(s) address.');
     const widgetColor = cleanColor(body.widgetColor);
     const widgetText = optionalText(body.widgetText, 40, 'Button label');
+    const launchAt = optionalDate(body.launchAt);
 
     let base = slugify(title);
     if (await getWaitlistBySlug(base)) base = await uniqueSlug(base);
@@ -63,6 +65,7 @@ export async function POST(request: Request) {
       widgetColor,
       widgetText,
       isActive: body.isActive === undefined ? true : toBool(body.isActive),
+      launchAt,
       launchedAt: null,
       createdAt: new Date().toISOString(),
       signupCount: 0,

@@ -30,8 +30,14 @@ export default async function AdminSettingsPage() {
     atai: Boolean(process.env.ATAI_API_KEY?.trim()),
     totalum: Boolean(process.env.TOTALUM_API_KEY?.trim()),
     admin: Boolean(process.env.ADMIN_EMAIL?.trim() && process.env.ADMIN_PASSWORD),
-    pro: Boolean(process.env.ATAI_PRODUCT_ID_PRO?.trim()),
-    business: Boolean(process.env.ATAI_PRODUCT_ID_BUSINESS?.trim()),
+    pro: Boolean(
+      settings.plans.find((plan) => plan.id === 'pro')?.productId?.trim() ||
+        process.env.ATAI_PRODUCT_ID_PRO?.trim(),
+    ),
+    business: Boolean(
+      settings.plans.find((plan) => plan.id === 'business')?.productId?.trim() ||
+        process.env.ATAI_PRODUCT_ID_BUSINESS?.trim(),
+    ),
     verification: Boolean(process.env.GOOGLE_SITE_VERIFICATION?.trim()),
   };
 
@@ -58,6 +64,7 @@ export default async function AdminSettingsPage() {
             tagline={settings.tagline}
             supportEmail={settings.supportEmail}
             referralRewardText={settings.referralRewardText}
+            referralMilestone={settings.referralMilestone}
             notifyOnSignup={settings.notifyOnSignup}
             notifyOnLaunch={settings.notifyOnLaunch}
             featureFlags={settings.featureFlags}

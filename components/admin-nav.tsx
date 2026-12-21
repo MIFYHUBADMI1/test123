@@ -8,6 +8,7 @@ const items = [
   { href: '/admin/users', label: 'Users' },
   { href: '/admin/waitlists', label: 'Waitlists' },
   { href: '/admin/signups', label: 'Signups' },
+  { href: '/admin/referrals', label: 'Referrals' },
   { href: '/admin/payments', label: 'Payments' },
   { href: '/admin/analytics', label: 'Analytics' },
   { href: '/admin/messages', label: 'Messages' },
@@ -28,10 +29,13 @@ export default function AdminNav() {
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`inline-flex rounded-full px-3 py-1.5 text-sm font-medium transition ${
-                  active ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-paper-sunk hover:text-ink'
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition ${
+                  active
+                    ? 'bg-ink text-paper shadow-card'
+                    : 'text-ink-soft hover:bg-paper-sunk hover:text-ink'
                 }`}
               >
+                {active ? <span className="h-1.5 w-1.5 rounded-full bg-ember" aria-hidden /> : null}
                 {item.label}
               </Link>
             </li>
