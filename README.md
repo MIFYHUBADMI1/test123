@@ -73,6 +73,8 @@ All calls happen on the server through one lazily constructed client (`lib/atai.
 - `atai.payments.listPayments({ limit })` — payment feed and revenue totals in the owner console.
 - `atai.health.check()` — startup/render self-check driving the "runtime not connected" banner.
 
+The client retries transient failures twice (400 ms base backoff) with a 30 s per-call timeout; the health probe gets 12 s and failures are cached for 15 s so a blip cannot leave the console stuck on "not connected". Email delivery rejects placeholder domains such as `example.com`, so test with a real domain you control.
+
 ### Runtime limits surfaced to the owner
 
 - Refunds are not a runtime capability (`createCheckout`, `createSubscription`, `listPayments` only). Refunds are tracked as app data with a manual approve/refund/decline step in `/admin/payments`.

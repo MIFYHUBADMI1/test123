@@ -3,7 +3,12 @@ import { Atai } from '@atai-group/sdk';
 let client: Atai | null = null;
 
 export function getAtai(): Atai {
-  if (!client) client = Atai.fromEnv();
+  if (!client) {
+    client = Atai.fromEnv(undefined, {
+      timeoutMs: 30_000,
+      retry: { attempts: 2, baseDelayMs: 400, maxDelayMs: 3_000 },
+    });
+  }
   return client;
 }
 
@@ -19,6 +24,7 @@ export interface RuntimeHealth {
 
 let healthCache: { value: RuntimeHealth; at: number } | null = null;
 const HEALTH_TTL_MS = 60_000;
+const HEALTH_FAILURE_TTL_MS = 15_000;
 
 export async function runtimeHealth(force = false): Promise<RuntimeHealth> {
   if (!ataiConfigured()) {
@@ -31,7 +37,7 @@ export async function runtimeHealth(force = false): Promise<RuntimeHealth> {
   }
   if (!force && healthCache && Date.now() - healthCache.at < HEALTH_TTL_MS) return healthCache.value;
   try {
-    const result = await getAtai().health.check();
+    const result = await getAtai().health.check({ timeoutMs: 12_000 });
     const value: RuntimeHealth = {
       ok: true,
       status: 'connected',
@@ -47,7 +53,8 @@ export async function runtimeHealth(force = false): Promise<RuntimeHealth> {
       message: describeAtaiError(error),
       checkedAt: new Date().toISOString(),
     };
-    healthCache = { value, at: Date.now() };
+    // Failures are cached briefly so a blip does not lock the console out of the connected state.
+    healthCache = { value, at: Date.now() - HEALTH_TTL_MS + HEALTH_FAILURE_TTL_MS };
     return value;
   }
 }
@@ -60,6 +67,9 @@ export function describeAtaiError(error: unknown): string {
   }
   if (candidate.code === 'atai_network_error' || candidate.code === 'atai_timeout') {
     return 'The Atai runtime could not be reached. Check the deployment network and retry.';
+  }
+  if (candidate.code === 'runtime_provider_error') {
+    return 'The Atai runtime could not complete this request with its provider. Retry shortly; if it persists the capability is unavailable on this deployment.';
   }
   return candidate.message || 'The Atai runtime rejected the request.';
 }
