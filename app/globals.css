@@ -1,0 +1,126 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-paper text-ink antialiased;
+    font-feature-settings: 'ss01' on, 'cv11' on;
+  }
+
+  ::selection {
+    @apply bg-ember/20;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme('colors.ember.DEFAULT');
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-mute;
+  }
+
+  .card {
+    @apply rounded-xl border border-paper-line bg-white shadow-card;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-ink text-paper hover:bg-ink-soft;
+  }
+
+  .btn-accent {
+    @apply btn bg-ember text-white hover:bg-ember-dark;
+  }
+
+  .btn-ghost {
+    @apply btn border border-paper-line bg-white text-ink hover:border-ink/30 hover:bg-paper-sunk;
+  }
+
+  .btn-quiet {
+    @apply btn px-3 py-1.5 text-ink-soft hover:bg-paper-sunk;
+  }
+
+  .btn-danger {
+    @apply btn border border-ember/30 bg-ember-soft text-ember-dark hover:border-ember/60;
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-paper-line bg-white px-3.5 py-2.5 text-sm text-ink
+      placeholder:text-ink-mute/70 focus:border-ink/40 focus:outline-none focus:ring-2 focus:ring-ink/10;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-ink-mute;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-paper-line bg-paper-sunk px-2.5 py-1
+      text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-soft;
+  }
+
+  .table-wrap {
+    @apply -mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0;
+  }
+
+  .data-table {
+    @apply w-full min-w-[640px] border-collapse text-left text-sm;
+  }
+
+  .data-table th {
+    @apply border-b border-paper-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-mute;
+  }
+
+  .data-table td {
+    @apply border-b border-paper-line/70 px-3 py-3 align-middle text-ink-soft;
+  }
+
+  .data-table tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .prose-legal h2 {
+    @apply mt-8 text-xl font-semibold text-ink;
+  }
+
+  .prose-legal p {
+    @apply mt-3 text-sm leading-7 text-ink-soft;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .grain {
+    background-image: radial-gradient(rgba(17, 17, 16, 0.055) 1px, transparent 1px);
+    background-size: 3px 3px;
+  }
+}
